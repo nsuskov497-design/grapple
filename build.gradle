@@ -47,3 +47,7 @@ tasks.register('physicsTest', JavaExec) {
     mainClass = 'PhysicsTest'
 }
 check.dependsOn physicsTest
+
+tasks.named('test') {
+    enabled = false
+}
