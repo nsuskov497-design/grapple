@@ -33,7 +33,8 @@ public final class RopeRenderer implements FramePassManager.PassDefinition {
     private static final int SEGMENTS = 24;
     private static final int SIDES = 6;
 
-    private record Rope(V3 hand, V3 hook, V3 direction, double sag, double shake) {}
+    private record Rope(V3 hand, V3 hook, V3 direction, double sag, double shake,
+                        double spin, double spread) {}
 
     private final List<Rope> ropes = new ArrayList<>();
 
@@ -55,19 +56,31 @@ public final class RopeRenderer implements FramePassManager.PassDefinition {
             V3 hook = view.previous.add(view.position.sub(view.previous).scale(partial));
             double sag = 0;
             double shake = 0;
+            double spin = 0;
+            double spread = 1; // how far the claws are open
             if (view.phase == HookPacket.RETRACT) {
                 double t = Math.min(1, (view.age + partial) / ClientHooks.RETRACT_TICKS);
-                hook = view.position.add(hand.sub(view.position).scale(t));
+                hook = view.position.add(hand.sub(view.position).scale(t * t));
+                spin = (view.age + partial) * 0.9;
+                spread = 1 - 0.7 * t; // claws fold on the way back
+                shake = 0.3 * (1 - t);
             } else if (view.phase == HookPacket.ATTACHED) {
                 Vec3 p = player.getPosition(partial);
                 V3 body = new V3(p.x, p.y + player.getBbHeight() * 0.6, p.z);
                 sag = RopeCurve.sag(hand.distance(hook), view.length + hand.distance(body));
                 double time = view.age + partial;
                 if (time < ClientHooks.IMPACT_TICKS) {
-                    shake = Math.sin(time * 3) * 0.15 * (1 - time / ClientHooks.IMPACT_TICKS);
+                    double fade = 1 - time / ClientHooks.IMPACT_TICKS;
+                    shake = Math.sin(time * 2.5) * 0.4 * fade; // the line snaps tight
+                    spread = 1 + 0.45 * fade; // claws bite
                 }
+            } else {
+                double time = view.age + partial;
+                spin = time * 1.6;
+                spread = Math.min(1, 0.3 + time / 5); // claws unfold after launch
+                shake = 0.35 * Math.max(0.15, 1 - time / 10) * Math.sin(time * 1.8);
             }
-            ropes.add(new Rope(hand, hook, hook.sub(hand).normalize(), sag, shake));
+            ropes.add(new Rope(hand, hook, hook.sub(hand).normalize(), sag, shake, spin, spread));
         }
     }
 
@@ -120,13 +133,14 @@ public final class RopeRenderer implements FramePassManager.PassDefinition {
         RenderType metalType = RenderTypes.entitySolid(METAL);
         consumer = buffers.getBuffer(metalType);
         for (Rope rope : ropes) {
-            head(consumer, pose, camera, rope.hook, rope.direction);
+            head(consumer, pose, camera, rope.hook, rope.direction, rope.spin, rope.spread);
         }
         buffers.endBatch(metalType);
     }
 
     /** Shank with three claws curving back. */
-    private static void head(VertexConsumer out, PoseStack.Pose pose, V3 camera, V3 tip, V3 forward) {
+    private static void head(VertexConsumer out, PoseStack.Pose pose, V3 camera, V3 tip, V3 forward,
+                             double spin, double spread) {
         V3 reference = Math.abs(forward.y()) > 0.95 ? new V3(1, 0, 0) : new V3(0, 1, 0);
         V3 a = cross(forward, reference).normalize();
         V3 b = cross(forward, a);
@@ -134,10 +148,10 @@ public final class RopeRenderer implements FramePassManager.PassDefinition {
         tube(out, pose, camera, base, tip, 0.05);
         tube(out, pose, camera, base, base.add(forward.scale(0.08)), 0.09);
         for (int i = 0; i < 3; i++) {
-            double angle = i * Math.PI * 2 / 3;
+            double angle = spin + i * Math.PI * 2 / 3;
             V3 out1 = a.scale(Math.cos(angle)).add(b.scale(Math.sin(angle)));
-            V3 elbow = tip.add(out1.scale(0.15)).sub(forward.scale(0.02));
-            V3 barb = tip.add(out1.scale(0.2)).sub(forward.scale(0.17));
+            V3 elbow = tip.add(out1.scale(0.15 * spread)).sub(forward.scale(0.02));
+            V3 barb = tip.add(out1.scale(0.2 * spread)).sub(forward.scale(0.17));
             tube(out, pose, camera, tip, elbow, 0.03);
             tube(out, pose, camera, elbow, barb, 0.022);
         }

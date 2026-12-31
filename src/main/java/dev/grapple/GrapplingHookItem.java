@@ -18,6 +18,6 @@ public final class GrapplingHookItem extends Item {
         if (player instanceof ServerPlayer serverPlayer) {
             HookManager.onUse(serverPlayer);
         }
-        return InteractionResult.CONSUME;
+        return InteractionResult.SUCCESS; // swings the arm
     }
 }

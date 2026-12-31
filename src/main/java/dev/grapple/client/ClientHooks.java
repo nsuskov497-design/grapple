@@ -17,8 +17,8 @@ import java.util.Map;
 
 /** Client view of all visible hooks, plus movement of the local player. */
 public final class ClientHooks {
-    public static final int RETRACT_TICKS = 6;
-    public static final int IMPACT_TICKS = 6;
+    public static final int RETRACT_TICKS = 8;
+    public static final int IMPACT_TICKS = 12;
 
     public static final class View {
         public int phase;
